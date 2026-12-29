@@ -1,83 +1,57 @@
 <!doctype html>
 <html lang="ru">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>Flux · Статус</title>
-<style>
-*{box-sizing:border-box}body{--ink:#162c32;--muted:#53686f;--bg:#fafbf9;--line:#d9e1df;--ok:#05765e;--bad:#c34228;--empty:#dfe7e5;--accent:var(--muted);margin:auto;max-width:900px;padding:0 6%;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-@media(prefers-color-scheme:dark){body{--ink:#edf5f2;--muted:#a7bbb9;--bg:#111c20;--line:#33454b;--ok:#5bd3ac;--bad:#ff896b;--empty:#324248}}
-body.good{--accent:var(--ok)}body.bad{--accent:var(--bad)}
-header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-header{padding:24px 0;border-bottom:1px solid var(--line)}strong{font-size:24px;letter-spacing:-1px}a{color:inherit;text-underline-offset:4px}
-button{cursor:pointer;color:inherit;font:inherit;background:none;border:1px solid var(--line);padding:9px 16px;border-radius:24px}
-button:hover,button:focus-visible{border-color:currentColor}
-h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.04em;line-height:1.15;margin:15px 0}
-h1:before{display:inline-block;content:"";background:var(--accent);width:.42em;height:.42em;border-radius:50%;vertical-align:.12em;margin-right:.38em}
-h2{font-size:19px;margin:0}p,footer,small{color:var(--muted);margin:6px 0}small,footer{font-size:14px}
-section{padding:30px 0;border-bottom:1px solid var(--line)}section:first-child{padding:46px 0}
-#bars{display:grid;grid-template-columns:repeat(30,1fr);gap:3px;margin:22px 0 6px}
-#bars button{border:0;border-radius:3px;height:44px;background:var(--empty);padding:0;min-width:0}
-#bars .ok{background:var(--ok)}#bars .fail{background:var(--bad)}#bars button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
-#detail{font-size:15px;margin:18px 0 0}footer{padding:24px 0 50px}#recent .row{padding-top:12px}#recent b{font-size:14px}#recent time{font-size:15px}
-</style>
-<header><strong>Flux <span style="font-weight:400">/ Статус</span></strong><button id="refresh">Обновить</button></header>
-<main>
-<section aria-live="polite"><a href="https://api.denishack.pp.ua/login/">Вход в Flux ↗</a>
-<h1 id="state">Проверяем данные…</h1><p id="last"></p><small id="note"></small></section>
-<section><div class="row"><h2>Последние 30 дней</h2><span id="ratio"></span></div>
-<div id="bars" aria-label="Проверки по дням"></div>
-<div class="row"><small id="first"></small><small>Серый — нет данных</small><small>Сегодня</small></div>
-<p id="detail" aria-live="polite"></p></section>
-<section><h2>Последние проверки</h2><div id="recent"></div></section>
-</main>
-<footer>Время по Киеву · Проверка каждые 5 минут, возможны задержки<a href="https://github.com/TPexcoTblu/flux-status/actions">Журнал GitHub ↗</a></footer>
+<title>Flux — Статус</title>
 <script>
-const el=id=>document.getElementById(id), tz='Europe/Kyiv';
-const fmt=(ms,opts)=>new Date(ms).toLocaleString('ru-RU',{timeZone:tz,...opts});
-const day=ms=>fmt(ms,{day:'numeric',month:'short'});
-const stamp=t=>fmt(t*1000,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-const result=c=>c===0?'Нет соединения':c===-1?'Форма входа не найдена':'HTTP '+c;
-const count=a=>a.filter(r=>r[1]===200).length;
-let chosen=null, busy=false;
-function render(rows){
- const [t,c,ms]=rows.at(-1), now=Date.now(), stale=now-t*1000>1200000;
- document.body.className=stale?'':c===200?'good':'bad';
- el('state').textContent=stale?'Нет свежих данных':c===200?'Страница входа доступна':'Вход в Flux недоступен';
- el('last').textContent='Проверено '+stamp(t)+' · '+result(c)+' · '+ms+' мс';
- el('note').textContent=stale?'Последняя проверка была более 20 минут назад.':c===200?'Проверяем ответ сайта и наличие формы входа.':'Три попытки не подтвердили доступность страницы.';
- const days=Array.from({length:30},(_,i)=>day(now-(29-i)*86400000));
- const group=new Map(days.map(d=>[d,[]]));
- for(const r of rows)group.get(day(r[0]*1000))?.push(r);
- const shown=[...group.values()].flat();
- el('ratio').textContent=shown.length?count(shown)+' из '+shown.length+' успешных':'';
- el('first').textContent=days[0];el('bars').replaceChildren();
- function select(d){
-   chosen=d;const a=group.get(d);
-   el('detail').textContent=d+' · '+(a.length?'Успешно '+count(a)+' из '+a.length+' · Ошибок '+(a.length-count(a)):'Нет проверок');
-   for(const b of el('bars').children)b.setAttribute('aria-pressed',b.title===d);
- }
- for(const [d,a] of group){
-   const b=document.createElement('button');b.title=d;b.className=!a.length?'':count(a)===a.length?'ok':'fail';
-   b.setAttribute('aria-label',d+' · '+(a.length?count(a)+' из '+a.length:'нет данных'));b.onclick=()=>select(d);el('bars').append(b);
- }
- select(group.has(chosen)?chosen:days.at(-1));el('recent').replaceChildren();
- for(const [time,code,duration] of rows.slice(-5).reverse()){
-   const row=document.createElement('div');row.className='row';
-   const at=document.createElement('time'),status=document.createElement('b');
-   at.textContent=stamp(time);status.textContent=result(code)+' · '+duration+' мс';
-   status.style.color=code===200?'var(--ok)':'var(--bad)';row.append(at,status);el('recent').append(row);
- }
-}
-async function load(){
- if(busy)return;busy=true;el('refresh').disabled=true;
- try{
-  const response=await fetch('checks.json',{cache:'no-store',signal:AbortSignal.timeout(12000)});
-  if(!response.ok)throw Error();render(await response.json());
- }catch{
-  document.body.className='';el('state').textContent='Статус неизвестен';el('last').textContent='Не удалось загрузить результаты проверок.';el('note').textContent='';
- }finally{busy=false;el('refresh').disabled=false}
-}
-el('refresh').onclick=load;load();setInterval(load,60000);
+const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+const preferred = () => systemTheme.matches ? 'dark' : 'light';
+let saved;
+try { saved = localStorage.getItem('flux-theme'); } catch {}
+document.documentElement.dataset.theme = ['dark','light'].includes(saved) ? saved : preferred();
 </script>
+<link rel="stylesheet" href="status.css">
+<script defer src="status.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="29" height="29" viewBox="0 0 30 30" fill="currentColor" aria-hidden="true"><path d="M6 3h23l-3 6H3zm-3 9h20l-3 6H0zm0 9h8l-3 6H0z"/></svg>
+    Flux <span>Статус</span>
+  </div>
+  <div class="tools">
+    <button id="theme" aria-label="Сменить тему">
+      <svg class="moon" viewBox="0 0 24 24"><path d="M21 13.5A9.4 9.4 0 0 1 10.5 3 9.2 9.2 0 1 0 21 13.5Z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+    </button>
+    <a class="open" href="https://api.denishack.pp.ua/login/">Открыть Flux <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+  </div>
+</header>
+<main>
+  <section class="summary" aria-live="polite">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path id="symbol" d="M12 7v5l3 2"/></svg>
+    <div><h1 id="state">Получаем данные</h1><p id="last"></p></div>
+    <button id="refresh" aria-label="Обновить данные" title="Обновить данные"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-.8 6M20 4v6h-6"/></svg></button>
+  </section>
+  <section>
+    <div class="heading"><h2>Доступность</h2><span>Последние 30 дней</span></div>
+    <div class="history">
+      <div class="service">
+        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h.1m3 0h.1"/></svg>
+        <h3>Страница входа</h3><span id="ratio"></span>
+      </div>
+      <div id="bars" role="group" aria-label="Проверки по дням"></div>
+      <div class="axis"><span id="first"></span><span class="legend">Нет данных</span><span>Сегодня</span></div>
+      <div id="detail" aria-live="polite" hidden></div>
+    </div>
+  </section>
+  <section>
+    <div class="heading"><h2>Последние проверки</h2><span>Время по Киеву</span></div>
+    <div id="recent"></div>
+  </section>
+</main>
+<footer><span>Проверка каждые 5 минут, возможны задержки</span>
+<a href="https://github.com/TPexcoTblu/flux-status/actions">Журнал GitHub <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a></footer>
+</body>
 </html>
