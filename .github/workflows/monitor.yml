@@ -1,0 +1,47 @@
+name: Flux Status
+on:
+  schedule:
+    - cron: "2-57/5 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+concurrency:
+  group: status
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore and update history
+        run: |
+          git fetch origin refs/heads/history:refs/remotes/origin/history
+          git show origin/history:checks.json > site/checks.json
+          python3 monitor.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git worktree add --detach "$RUNNER_TEMP/history" origin/history
+          cp site/checks.json "$RUNNER_TEMP/history/"
+          git -C "$RUNNER_TEMP/history" add checks.json
+          git -C "$RUNNER_TEMP/history" commit -q -m "Update availability"
+          git -C "$RUNNER_TEMP/history" push origin HEAD:history
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
