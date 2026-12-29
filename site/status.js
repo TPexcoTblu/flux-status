@@ -4,9 +4,9 @@ const formatter = options => new Intl.DateTimeFormat('ru-RU',{timeZone:zone,...o
 const date = formatter({day:'numeric',month:'short'});
 const clock = formatter({hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const calendar = formatter({year:'numeric',month:'numeric',day:'numeric'});
-const count = rows => rows.filter(row=>row[1]===200).length;
-const result = code => code===0?'Нет связи':code===-1?'Нет формы входа':'HTTP '+code;
-let chosen=null, busy=false;
+
+const result = code => code===0?'Нет связи':code===-2?'Другой адрес':code===-1?'Нет формы входа':'HTTP '+code;
+let busy=false;
 
 function setTheme(theme){
   document.documentElement.dataset.theme=theme;
@@ -22,80 +22,131 @@ el('theme').onclick=()=>{
 };
 systemTheme.addEventListener('change',()=>{if(!saved)setTheme(preferred())});
 
+
+const hour=formatter({hour:'2-digit',hourCycle:'h23'});
+const plural=new Intl.PluralRules('ru');
+const forms={one:'проверка',few:'проверки',many:'проверок'};
+const number=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const stamp=t=>date.format(t*1000)+' в '+clock.format(t*1000);
 function status(kind,title,note){
-  document.body.className=kind;
-  el('symbol').setAttribute('d',kind==='good'?'M7.5 12l3 3 6-6':kind==='bad'?'M12 7v6m0 3v.1':'M12 7v5l3 2');
+  document.querySelector('.summary').className='summary '+kind;
   el('state').textContent=title;
   el('last').textContent=note;
 }
 
-// Shift civil dates at noon to avoid skipping a day near a Kyiv DST change.
-function daysEndingToday(now){
-  const [d,m,y]=calendar.format(now).split('.').map(Number);
-  return Array.from({length:30},(_,i)=>date.format(Date.UTC(y,m-1,d+i-29,12)));
-}
-
-function historyView(rows,days){
-  const group=new Map(days.map(d=>[d,[]]));
-  for(const row of rows)group.get(date.format(row[0]*1000))?.push(row);
-  const shown=[...group.values()].flat();
-  el('ratio').textContent=shown.length?'Успешно '+count(shown)+' из '+shown.length:'Нет проверок';
-  el('first').textContent=days[0];
-  const bars=el('bars');
-  function describe(d){
-    const a=group.get(d);
-    return d+' · '+(a.length?'Успешно '+count(a)+' из '+a.length+' · Ошибок '+(a.length-count(a)):'Нет проверок');
+function service(name,offset,expected,description){
+  const node=el('service').content.querySelector('article').cloneNode(true);
+  const find=selector=>node.querySelector(selector);
+  const button=find('.row'),timeline=find('.timeline'),detail=find('.details');
+  const ok=row=>row[1]===expected;
+  let chosen=null;
+  find('b').textContent=name;
+  find('.explain').textContent=description;
+  timeline.setAttribute('aria-label',name+' — история по дням');
+  detail.id='detail-'+offset;
+  button.setAttribute('aria-controls',detail.id);
+  el('services').append(node);
+  function expand(open){
+    node.classList.toggle('expanded',open);
+    detail.hidden=!open;
+    button.setAttribute('aria-expanded',open);
+    if(!open)select(null);
   }
-  function select(d){
-    chosen=group.has(d)?d:null;
-    el('detail').hidden=!chosen;
-    el('detail').textContent=chosen?describe(chosen):'';
-    for(const b of bars.children)b.setAttribute('aria-pressed',b.dataset.day===chosen);
+  button.onclick=()=>expand(detail.hidden);
+  function select(day){
+    chosen=day;
+    find('.daily').textContent=day?.title||'';
+    for(const item of timeline.children)item.setAttribute('aria-pressed',item===day);
   }
-  // Preserve keyboard focus during automatic refreshes.
-  if(bars.lastElementChild?.dataset.day!==days.at(-1)){
-    bars.replaceChildren();
-    for(const d of days){
-      const b=document.createElement('button');
-      b.dataset.day=d;
-      b.onclick=()=>select(chosen===d?null:d);
-      bars.append(b);
+  return (history,days)=>{
+    const groups=new Map(days.map(d=>[d,[]]));
+    const rows=[];
+    for(const row of history){
+      if(row.length<offset+3)continue;
+      const sample=row.slice(offset,offset+3);
+      const group=groups.get(date.format(sample[0]*1000));
+      if(group){group.push(sample);rows.push(sample)}
     }
-  }
-  for(const b of bars.children){
-    const d=b.dataset.day,a=group.get(d);
-    b.className=!a.length?'':count(a)===a.length?'ok':'fail';
-    b.title=describe(d);
-    b.setAttribute('aria-label',b.title);
-  }
-  select(chosen);
+    const last=rows.at(-1);
+    const state=!last||Date.now()-last[0]*1000>1200000?'stale':ok(last)?'good':'bad';
+    node.classList.remove('good','bad','stale');
+    node.classList.add(state);
+    const label=state==='good'?'Доступен':state==='bad'?'Ошибка':'Нет свежих данных';
+    find('i').title=label;
+    button.setAttribute('aria-label',name+'. '+label+'. Подробности');
+    find('.count').textContent=rows.length+' '+forms[plural.select(rows.length)];
+    find('.ratio').textContent=rows.length?number.format(100*rows.filter(ok).length/rows.length)+'% успешно':'Нет данных';
+    find('.reading').textContent=last?stamp(last[0])+' · '+result(last[1])+' · '+last[2]+' мс':'Ожидаем первую проверку';
+    if(timeline.lastElementChild?.dataset.day!==days.at(-1)){
+      timeline.replaceChildren();
+      chosen=null;
+      for(const d of days){
+        const day=document.createElement('button');
+        day.className='day';
+        day.dataset.day=d;
+        for(let i=0;i<3;i++)day.append(document.createElement('span'));
+        day.onclick=()=>{expand(true);select(chosen===day?null:day)};
+        timeline.append(day);
+      }
+    }
+    for(const day of timeline.children){
+      const d=day.dataset.day,samples=groups.get(d);
+      const slots=[[],[],[]];
+      for(const sample of samples)slots[Math.floor(Number(hour.format(sample[0]*1000))/8)].push(sample);
+      slots.forEach((slot,i)=>{
+        day.children[i].className=!slot.length?'':slot.every(ok)?'pass':slot.some(ok)?'mixed':'fail';
+      });
+      day.title=d+' · '+(samples.length?'Успешно '+samples.filter(ok).length+' из '+samples.length:'Нет проверок');
+      day.setAttribute('aria-label',day.title);
+    }
+    select(chosen);
+    return {name,state,last,rows,ok};
+  };
 }
 
-function render(rows){
-  const [t,c]=rows.at(-1),now=Date.now(),days=daysEndingToday(now);
-  const when=t*1000, today=days.at(-1)===date.format(when);
-  const stamp=(today?'сегодня':date.format(when))+' в '+clock.format(when);
-  if(now-when>1200000)status('stale','Нет свежих данных','Последняя проверка '+stamp);
-  else if(c===200)status('good','Вход в Flux доступен','Проверено '+stamp);
-  else status('bad','Вход в Flux недоступен',result(c)+' · Три попытки, '+stamp);
-  historyView(rows,days);
+const probes=[
+  service('Панель Flux',3,303,'Панель должна перенаправить гостя на страницу входа (HTTP 303).'),
+  service('Служба входа',0,200,'Страница должна открыться и показать форму входа (HTTP 200).')
+];
+function render(history){
+  const [d,m,y]=calendar.format(Date.now()).split('.').map(Number);
+  const days=Array.from({length:30},(_,i)=>date.format(Date.UTC(y,m-1,d+i-29,12)));
+  el('range').textContent=days[0]+' — '+days.at(-1);
+  const services=probes.map(probe=>probe(history,days));
+  const failures=services.filter(s=>s.state==='bad');
+  const latest=Math.max(...services.map(s=>s.last?.[0]||0));
+  if(failures.length){
+    status(failures.length===2?'bad':'partial',failures.length===2?'Оба сервиса недоступны':'Частичный сбой',
+      failures.map(s=>s.name+' — '+result(s.last[1])).join('. ')+'. Проверено '+stamp(latest)+'.');
+  }else if(services.some(s=>s.state==='stale')){
+    status('stale','Нет свежих данных',latest?'Последняя проверка '+stamp(latest)+'.':'Ожидаем данные мониторинга.');
+  }else{
+    status('good','Оба сервиса работают','Панель и страница входа доступны. Проверено в '+clock.format(latest*1000)+'.');
+  }
+  const recent=services.flatMap(s=>s.rows.slice(-5).map(row=>({row,name:s.name,ok:s.ok(row)})));
   el('recent').replaceChildren();
-  for(const [time,code,duration] of rows.slice(-5).reverse()){
-    const row=document.createElement('div'),at=document.createElement('time');
-    const dt=document.createElement('span'),out=document.createElement('span'),ms=document.createElement('span');
-    row.className='entry';
-    at.dateTime=new Date(time*1000).toISOString();
-    at.textContent=clock.format(time*1000);
-    dt.textContent=date.format(time*1000);
-    at.append(dt);
-    out.className=code===200?'result':'result error';
-    out.textContent=result(code);
-    ms.className='duration';
-    ms.textContent=duration+' мс';
-    row.append(at,out,ms);
-    el('recent').append(row);
+  for(const {row:[t,c,ms],name,ok} of recent.sort((a,b)=>b.row[0]-a.row[0])){
+    const entry=document.createElement('div');
+    entry.className='entry';
+    const at=document.createElement('time'),title=document.createElement('b');
+    const code=document.createElement('span'),duration=document.createElement('small');
+    at.dateTime=new Date(t*1000).toISOString();
+    at.textContent=stamp(t);
+    title.textContent=name;
+    code.textContent=result(c);
+    if(!ok)code.className='problem';
+    duration.textContent=ms+' мс';
+    entry.append(title,at,code,duration);
+    el('recent').append(entry);
   }
 }
+
+el('toggle').onclick=()=>{
+  const log=el('log');
+  log.hidden=!log.hidden;
+  el('toggle').setAttribute('aria-expanded',!log.hidden);
+  el('toggle').querySelector('span').textContent=log.hidden?'История проверок':'Скрыть историю';
+};
 
 async function load(){
   if(busy)return;
@@ -108,6 +159,7 @@ async function load(){
     if(!response.ok)throw Error();
     render(await response.json());
   }catch{
+    render([]);
     status('stale','Статус неизвестен','Не удалось загрузить результаты проверок.');
   }finally{
     clearTimeout(timeout);

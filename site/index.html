@@ -16,42 +16,50 @@ document.documentElement.dataset.theme = ['dark','light'].includes(saved) ? save
 </head>
 <body>
 <header>
-  <div class="brand">
-    <svg width="29" height="29" viewBox="0 0 30 30" fill="currentColor" aria-hidden="true"><path d="M6 3h23l-3 6H3zm-3 9h20l-3 6H0zm0 9h8l-3 6H0z"/></svg>
-    Flux <span>Статус</span>
-  </div>
-  <div class="tools">
+  <a class="brand" href="./" aria-label="Flux — статус">Flux</a>
+  <nav>
     <button id="theme" aria-label="Сменить тему">
       <svg class="moon" viewBox="0 0 24 24"><path d="M21 13.5A9.4 9.4 0 0 1 10.5 3 9.2 9.2 0 1 0 21 13.5Z"/></svg>
       <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
     </button>
-    <a class="open" href="https://api.denishack.pp.ua/login/">Открыть Flux <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
-  </div>
+    <a class="open" href="https://api.denishack.pp.ua/login/">Открыть Flux</a>
+  </nav>
 </header>
 <main>
   <section class="summary" aria-live="polite">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path id="symbol" d="M12 7v5l3 2"/></svg>
-    <div><h1 id="state">Получаем данные</h1><p id="last"></p></div>
-    <button id="refresh" aria-label="Обновить данные" title="Обновить данные"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-.8 6M20 4v6h-6"/></svg></button>
-  </section>
-  <section>
-    <div class="heading"><h2>Доступность</h2><span>Последние 30 дней</span></div>
-    <div class="history">
-      <div class="service">
-        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h.1m3 0h.1"/></svg>
-        <h3>Страница входа</h3><span id="ratio"></span>
-      </div>
-      <div id="bars" role="group" aria-label="Проверки по дням"></div>
-      <div class="axis"><span id="first"></span><span class="legend">Нет данных</span><span>Сегодня</span></div>
-      <div id="detail" aria-live="polite" hidden></div>
+    <div class="headline"><i aria-hidden="true"></i><h1 id="state">Получаем данные</h1>
+      <button id="refresh" title="Обновить данные" aria-label="Обновить данные"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-.8 6M20 4v6h-6"/></svg></button>
     </div>
+    <p id="last"></p>
   </section>
-  <section>
-    <div class="heading"><h2>Последние проверки</h2><span>Время по Киеву</span></div>
-    <div id="recent"></div>
+  <section class="system">
+    <div class="heading"><h2>Статус сервисов</h2><span id="range"></span></div>
+    <div id="services"></div>
   </section>
+  <button class="history" id="toggle" aria-controls="log" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+    <span>История проверок</span>
+  </button>
+  <section id="log" hidden><h2>Последние проверки</h2><div id="recent"></div></section>
 </main>
-<footer><span>Проверка каждые 5 минут, возможны задержки</span>
-<a href="https://github.com/TPexcoTblu/flux-status/actions">Журнал GitHub <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a></footer>
+<template id="service">
+  <article>
+    <button class="row" aria-expanded="false">
+      <i aria-hidden="true"></i><b></b><span class="count"></span>
+      <svg class="chevron" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg>
+      <span class="ratio"></span>
+    </button>
+    <div class="timeline" role="group"></div>
+    <div class="details" hidden>
+      <div class="explain"></div><div class="reading"></div>
+      <div class="daily" aria-live="polite"></div>
+    </div>
+  </article>
+</template>
+<footer>
+  <a href="https://github.com/TPexcoTblu/flux-status/actions">Мониторинг через <b>GitHub Actions</b></a>
+  <p>Показана доля успешных проверок за 30 дней. Серые отметки — нет данных.<br>
+  Проверки каждые 5 минут, возможны задержки. Время по Киеву.</p>
+</footer>
 </body>
 </html>
